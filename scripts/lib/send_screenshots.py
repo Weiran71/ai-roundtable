@@ -94,6 +94,13 @@ def main():
                 caption = f"【AI圆桌】{topic_short}\n{round_label} · {label}"
                 screenshots.append((path, caption))
 
+    # 快速问答模式截图
+    for ai, label in [("gpt", "🤖 GPT"), ("doubao", "🫘 豆包")]:
+        path = os.path.join(d, f"{ai}_screenshot.png")
+        if os.path.exists(path):
+            caption = f"【AI圆桌·快速问答】{topic_short} · {label}"
+            screenshots.append((path, caption))
+
     if not screenshots:
         print("没有找到截图文件", flush=True)
         sys.exit(1)

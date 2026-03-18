@@ -37,4 +37,8 @@ python3 "$LIB_DIR/generate_quick_report.py" \
     --question "$QUESTION" \
     --tmp-dir "$TMP_DIR"
 
-echo "SCREENSHOTS:$TMP_DIR/gpt_screenshot.png,$TMP_DIR/doubao_screenshot.png"
+echo ""
+echo "正在发送截图到飞书..."
+python3 "$LIB_DIR/send_screenshots.py" \
+    --tmp-dir "$TMP_DIR" \
+    --topic "$QUESTION"
