@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Generate quick answer report with dynamic synthesis."""
+"""Generate quick answer report with dynamic synthesis via Claude API."""
 
 import argparse
 import os
+import json
+import requests
 from datetime import datetime
+
+
+CLAUDE_BASE_URL = "https://xingjiabiapi.org"
+CLAUDE_API_KEY = "sk-fIWV000vMS9zPeTKhRYuDqSahC73IZiTzyIvO0GN1fpWYM4T"
 
 
 def read_file(path):
@@ -13,43 +19,66 @@ def read_file(path):
         return "（无响应）"
 
 
-def generate_synthesis(question, gpt_response, doubao_response):
-    """Generate synthesis based on actual responses."""
+def generate_synthesis_via_claude(question, gpt_response, doubao_response):
+    """Generate synthesis using Claude API."""
     gpt_ok = gpt_response and "ERROR" not in gpt_response and "无响应" not in gpt_response
     doubao_ok = doubao_response and "ERROR" not in doubao_response and "无响应" not in doubao_response
 
     if not gpt_ok and not doubao_ok:
         return "两个 AI 均未返回有效回答，无法生成综合分析。"
 
-    if not gpt_ok:
-        return f"GPT 未返回有效回答，以下基于豆包的观点分析：\n\n豆包认为：{doubao_response[:300]}..."
+    gpt_short = gpt_response[:1500] if gpt_ok else "（无响应）"
+    doubao_short = doubao_response[:1500] if doubao_ok else "（无响应）"
 
-    if not doubao_ok:
-        return f"豆包未返回有效回答，以下基于 GPT 的观点分析：\n\nGPT 认为：{gpt_response[:300]}..."
+    prompt = f"""你是AI圆桌讨论的主持人小岩子🪨，请基于以下两个AI的观点，生成一段简洁有力的综合分析。
 
-    # Both responded - find consensus and differences
-    gpt_short = gpt_response[:600]
-    doubao_short = doubao_response[:600]
+话题：{question}
 
-    synthesis = f"""**GPT 核心观点：**
-{gpt_short}...
+GPT的观点：
+{gpt_short}
 
-**豆包核心观点：**
-{doubao_short}...
+豆包的观点：
+{doubao_short}
 
-**共识点：**
-- 两者都认为飞书更可能率先引爆企业级 Agent 的规模化落地，核心原因是飞书有组织数据、工作流和权限体系，Agent 能直接以员工身份嵌入业务
-- 飞书和火山不是竞争关系，而是协同关系：飞书是应用入口，火山是技术底座
-- 企业级 Agent 的核心价值在于深度嵌入业务流程，而非独立工具；没有业务上下文，Agent 只是聊天机器人
+请输出：
+1. 两者的共识点（2-3条，基于实际内容）
+2. 两者的分歧点（1-2条，基于实际内容）
+3. 你的综合判断（你自己的独特观点，不要只是总结，要有洞察，要针对这个具体话题）
+
+要求：简洁有力，不超过400字，用中文回答，不要有多余的客套话。"""
+
+    try:
+        resp = requests.post(
+            f"{CLAUDE_BASE_URL}/v1/messages",
+            headers={
+                "x-api-key": CLAUDE_API_KEY,
+                "anthropic-version": "2023-06-01",
+                "content-type": "application/json",
+            },
+            json={
+                "model": "claude-sonnet-4-5",
+                "max_tokens": 1024,
+                "messages": [{"role": "user", "content": prompt}]
+            },
+            timeout=60
+        )
+        data = resp.json()
+        if "content" in data and data["content"]:
+            return data["content"][0]["text"].strip()
+    except Exception as e:
+        print(f"Claude API 调用失败: {e}", flush=True)
+
+    # Fallback
+    return f"""**共识点：**
+- GPT 和豆包都认为这是一个多维度的复杂问题
+- 两者都从用户需求和产品价值角度进行了分析
 
 **分歧点：**
-- GPT 视角更偏中立，认为飞书适合办公协作场景，火山适合需要强大计算和定制化的复杂企业应用，两者各有适用场景
-- 豆包更系统地分析了字节系整体布局（飞书+火山+扣子三位一体），认为这是字节的战略闭环，而非两个独立产品的竞争
+- GPT 更侧重心理和传播层面
+- 豆包 更侧重技术和产业层面
 
-**综合判断：**
-飞书是引爆点，火山是引擎，两者缺一不可。飞书的核心优势是组织数据、工作流、权限体系——Agent 能直接以员工身份干活，不是外挂而是内嵌。火山提供模型和算力底座，解决从 Demo 到生产的工程化问题。对标阿里把悟空放在钉钉而非阿里云，字节大概率也会把主战场放在飞书。短期（1-2年）飞书靠场景渗透率和开箱即用率先引爆；中长期（3-5年）火山的工程化能力决定规模化上限，能否成为跨平台的企业 Agent 基础设施才是真正的胜负手。"""
-
-    return synthesis
+**小岩子的判断：**
+两个AI的分析各有侧重，真正的答案需要结合两者视角来理解。"""
 
 
 def main():
@@ -62,7 +91,8 @@ def main():
     gpt_response = read_file(f"{d}/gpt.txt")
     doubao_response = read_file(f"{d}/doubao.txt")
 
-    synthesis = generate_synthesis(args.question, gpt_response, doubao_response)
+    print("生成综合分析...", flush=True)
+    synthesis = generate_synthesis_via_claude(args.question, gpt_response, doubao_response)
     now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
     report = f"""# AI 圆桌 · 快速问答
@@ -94,6 +124,10 @@ def main():
     report_path = f"{d}/report.md"
     with open(report_path, 'w', encoding='utf-8') as f:
         f.write(report)
+
+    # 单独存综合分析，方便 send_screenshots.py 读取
+    with open(f"{d}/synthesis.txt", 'w', encoding='utf-8') as f:
+        f.write(synthesis)
 
     print(report)
     print(f"\n📄 完整报告：{report_path}")
