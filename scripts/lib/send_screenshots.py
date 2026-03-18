@@ -113,9 +113,7 @@ def build_summary_message(topic, report_path):
 
     msg = f"📋 AI圆桌讨论结果\n话题：{topic_short}\n\n"
     msg += f"🤖 GPT 观点：\n{truncate(gpt_view, 600)}\n\n"
-    msg += f"🫘 豆包观点：\n{truncate(doubao_view, 600)}\n\n"
-    if my_view:
-        msg += f"🪨 小岩子综合：\n{truncate(my_view, 500)}"
+    msg += f"🫘 豆包观点：\n{truncate(doubao_view, 600)}"
 
     return msg
 
@@ -157,7 +155,7 @@ def main():
         print(f"获取 token 失败: {e}", flush=True)
         sys.exit(1)
 
-    # 1. 先发文字摘要
+    # 1. 先发GPT和豆包观点摘要
     report_path = os.path.join(d, "report.md")
     summary = build_summary_message(args.topic, report_path)
     if summary:
@@ -165,7 +163,29 @@ def main():
         send_text(token, summary)
         print("✅ 文字摘要发送成功", flush=True)
 
-    # 2. 再发截图
+    # 2. 单独发小岩子综合分析
+    synthesis_path = os.path.join(d, "synthesis.txt")
+    if os.path.exists(synthesis_path):
+        try:
+            synthesis = open(synthesis_path, 'r', encoding='utf-8').read().strip()
+            if synthesis:
+                send_text(token, f"🪨 小岩子综合分析：\n\n{synthesis}")
+                print("✅ 综合分析发送成功", flush=True)
+        except Exception as e:
+            print(f"综合分析发送失败: {e}", flush=True)
+    else:
+        # 从 report.md 提取综合分析
+        if os.path.exists(report_path):
+            try:
+                report = open(report_path, 'r', encoding='utf-8').read()
+                my_view = extract_section(report, "🪨 小岩子的综合分析")
+                if my_view:
+                    send_text(token, f"🪨 小岩子综合分析：\n\n{my_view[:1500]}")
+                    print("✅ 综合分析发送成功", flush=True)
+            except Exception as e:
+                print(f"综合分析发送失败: {e}", flush=True)
+
+    # 3. 再发截图
     send_text(token, f"📸 以下是原始对话截图（{len(screenshots)}张）")
     for path, caption in screenshots:
         print(f"  上传: {os.path.basename(path)}", flush=True)
