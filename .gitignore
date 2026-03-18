@@ -1,0 +1,5 @@
+profiles/
+__pycache__/
+*.pyc
+*.png
+*.jpg
